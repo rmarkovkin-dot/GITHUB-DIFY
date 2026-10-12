@@ -101,3 +101,82 @@ DOC-01
 Добавить явное логирование аудитов сети (категория Закупщик: аудит сети).
 Дата последней фиксации: 2026-10-07
 Ответственный: Владелец проекта + AI-ассистент
+
+
+# PROTOCOL.md — операционный протокол проекта «Dify + агенты ритейла» (ПК «Канцлеръ»)
+# Дата актуализации: 2026-10-12. Статус: боевой сервер difyretail.ru работает.
+# Вход в контекст в новом чате: прислать этот файл + фраза «работаем по протоколу».
+# Устойчивые правила и паспорт домена — в 00_INSTRUCTION_FULL.md (не дублируются здесь).
+# Полные команды установки — INSTALL_RUNBOOK.md; здесь — операционная суть и чек-лист.
+
+## 1. ИНФРАСТРУКТУРА (текущее состояние)
+- Dify 1.17.1: https://difyretail.ru (Reg.ru, 185.182.110.5). HTTPS Let's Encrypt; nginx из compose держит 80/443; renew-hook = restart nginx.
+- Docker: /etc/docker/daemon.json = dns 77.88.8.8, 77.88.8.1 (+8.8.8.8 резерв), mtu 1400. Без этого контейнеры не видят Marketplace.
+- Ollama на хосте: OLLAMA_HOST=0.0.0.0, модель bge-m3. В Dify: Base URL http://172.17.0.1:11434 (строго http), context 8192.
+- Модели Dify: deepseek-chat (temp 0.3, thinking off) + bge-m3 (embedding); системные модели назначены. Провайдеры = только плагины.
+- FI-сервер 144.31.66.195: VPN-хаб (Amnezia xray/awg, x-ui, WARP, nginx) — НЕ ТРОГАТЬ, ufw не включать. Рядом стоит difyproxy.service (3proxy 0.9.4, порт 8888, auth none) — прокси для PyPI.
+- PyPI для плагинов: pip-config/pip.conf (index-url tuna.tsinghua + proxy=http://144.31.66.195:8888), примонтирован в plugin_daemon через override.
+- Песочница агентов: кастомный образ dify-local-sandbox-custom:1.17.1 (Dockerfile.local_sandbox: pandas+openpyxl системно, USER root→dify).
+- docker-compose.override.yml (состав фиксирован, менять только через cat+мердж): plugin_daemon (mounts pip.conf) + local_sandbox (build/image).
+
+## 2. РЕЕСТР БАГОВ (сессия миграции 2026-10-11/12)
+| ID | Симптом | Причина | Фикс | Статус |
+|---|---|---|---|---|
+| BUG-01 | curl из контейнеров виснет; install плагинов «Reached maximum retries (3)» | Google DNS недоступен из RU | daemon.json: dns Яндекс + mtu 1400; restart docker | RESOLVED |
+| BUG-02 | DeepSeek plugin: failed to install dependencies (files.pythonhosted.org timeout) | PyPI заблокирован для контейнеров | pip.conf: tuna + proxy FI; mount в plugin_daemon | RESOLVED |
+| BUG-03 | 401 invalid api key при сохранении DeepSeek | мёртвый/скомпрометированный ключ | проверка curl -H Bearer …/v1/models; перевыпуск | RESOLVED (см. RISK-02) |
+| BUG-04 | 3proxy crash-loop на FI | пакета нет в Ubuntu 24.04; директива timeout неизвестна в 0.9.4; Type=forking+daemon | .deb с GitHub releases; конфиг БЕЗ timeout; Type=simple; difyproxy.service | RESOLVED |
+| BUG-05 | CONNECT через 3proxy: 403/407 при auth iponly | не установлена (VERIFY: подозрение ACL/IPv6) | auth none | RESOLVED с риском RISK-01 |
+| BUG-06 | autossh -L туннель: порты не слушаются | подход нерабочий (SSH-авторизация в сервис-контексте) | отказ от подхода | WON'T FIX |
+| BUG-07 | local_sandbox: ModuleNotFoundError pandas; pip внутри не работает | сеть sandbox изолирована by design | кастомный образ dify-local-sandbox-custom | RESOLVED |
+| BUG-08 | pandas в образе есть, import падает | --user ушёл в /root/.local, runtime-юзер dify | установка системно (без --user) | RESOLVED |
+| BUG-09 | ЗАКУПКИ 500; в api: Dify Agent HTTP 502, тело «Host Not Found or connection failed» (страница 3proxy) | глобальный HTTP_PROXY в .env → agent_backend слал внутренние вызовы через FI-прокси | прокси-переменные удалены из .env; прокси только в pip.conf; recreate api/worker/worker_beat/agent_backend/plugin_daemon | RESOLVED |
+| BUG-10 | mixed content в консоли (пред. сессия) | http-URL в CONSOLE_API_URL/FILES_URL | https-URL в .env | RESOLVED |
+
+## 3. РИСКИ (открытые)
+| ID | Риск | Действие | Статус |
+|---|---|---|---|
+| RISK-01 | 3proxy auth none = открытый прокси на 8888 | iptables allow только 185.182.110.5 + iptables-persistent; ретест curl -x | OPEN |
+| RISK-02 | ключ DeepSeek светился в чате/терминале | перевыпустить в кабинете, обновить в Dify, проверить curl-ом | OPEN |
+| RISK-03 | формат ответа ЗАКУПКИ после фикса 502 не сверен с паспортом §3 | прогнать «покажи продажи куриные крылья энгельса»: заголовок «Продажи за 30 дней по всем 14 магазинам сети:», блоки «Запрошенные позиции:» (вариации с цифрами) и «Продажи по магазинам:» по убыванию | VERIFY |
+| RISK-04 | автопродление сертификата не подтверждено | systemctl list-timers | grep certbot; renew-hook в /etc/letsencrypt/cli.ini | VERIFY |
+| RISK-05 | бэкапы не систематизированы | фаза 9 ранбука: pg_dump + storage + .env + override + Dockerfile + pip.conf + daemon.json | OPEN |
+
+## 4. РЕШЕНИЯ (фиксированы, отмене не подлежат)
+- R1: Глобальный HTTP_PROXY/HTTPS_PROXY в .env Dify ЗАПРЕЩЁН (ломает agent_backend, BUG-09). Прокси — только точечно: pip.conf; будущий telegram-worker.
+- R2: Зависимости local_sandbox — только пересборкой образа; runtime pip и --user запрещены.
+- R3: На любом новом сервере daemon.json (dns Яндекс, mtu 1400) ДО первого compose up.
+- R4: docker-compose.override.yml менять только через cat + ручной мердж.
+- R5: Ollama в Dify — http://172.17.0.1:11434, bge-m3 context 8192.
+- R6: Провайдеры Dify 1.17 — только плагины; .env-переменные провайдеров не работают.
+- R7: PyPI — только через pip.conf (tuna + proxy FI).
+- R8: VPN-схему FI не трогать; ufw на FI не включать.
+- R9: Заливка файлов в Dify/GitHub — только raw с GitHub; после заливки проверки §8 (head -1, py_compile, grep dunder).
+
+## 5. БОЕВЫЕ КОНФИГУРАЦИИ
+- База Beer_Knowledge_Base: 34 сегмента (1 позиция = 1 чанк); чанкинг: separator `\n\n===\n\n`, max 2000, overlap 0; High Quality, embedding bge-m3; retrieval: hybrid, веса 0.7/0.3, Top K 10, порог 0.3 ВКЛ, rerank выкл.
+- «Пивной сомелье»: опубликован; vision off, thinking off, temp 0.3; контекст = Beer_Knowledge_Base; 4 приёмочных теста пройдены 10-11 (безалкогольное / IBU / отказ по ценам / prompt-injection).
+- ЗАКУПКИ: скилл retail-audit-calc загружен (14 файлов, xlsx включительно) и прикреплён; 502 устранён; публикация — после контроля RISK-03.
+- Агенты 14 магазинов: НЕ импортированы (план).
+
+## 6. ПЛАН (следующая сессия)
+1. Контроль RISK-03 → публикация ЗАКУПКИ.
+2. Импорт 14 агентов магазинов (Import DSL, raw GitHub) + тесты.
+3. RISK-01 (iptables для 3proxy), RISK-02 (ключ), RISK-04 (certbot), RISK-05 (бэкапы).
+4. Telegram-бот: прокси FI точечно только у telegram-worker (R1).
+5. Коммит PROTOCOL.md + INSTALL_RUNBOOK.md в GitHub.
+
+## 7. АНТИ-ШАГИ (не повторять при переезде и настройке)
+global proxy в .env; .env-переменные провайдеров; https:// для Ollama; runtime pip и --user в local_sandbox; перезапись override без cat; директивы 3proxy новее 0.9.4 (timeout); ufw enable на FI; nslookup в контейнерах (нет); marketplace download-url API (404); autossh-туннели; ключи и выгрузки в чат; вложения из чата как источник заливки.
+
+## 8. МИГРАЦИОННЫЙ ЧЕК-ЛИСТ (сжатая суть INSTALL_RUNBOOK.md)
+0. FI: difyproxy жив? (systemctl status difyproxy; ss -tlnp | grep 8888). Мёртв — Приложение B ранбука (.deb 0.9.4, без timeout, Type=simple).
+1. ОС + docker; daemon.json (dns+mtu) ДО compose up; restart docker.
+2. Ollama: install.sh; override OLLAMA_HOST=0.0.0.0; pull bge-m3.
+3. Dify 1.17.1: clone; .env (SECRET_KEY, все URL = https://домен); compose up -d; дождаться healthy.
+4. HTTPS: stop nginx → certbot certonly --standalone → start nginx; подводка certs по образцу рабочего сервера; renew-hook.
+5. pip.conf + Dockerfile.local_sandbox + override (мердж!) → build → recreate → DEPS_OK.
+6. Плагины Ollama+DeepSeek; модели (http! 8192; ключ через curl-проверку); системные модели.
+7. База знаний: raw beer_kb_for_dify.txt; чанкинг и retrieval по §5; контроль 34 сегмента.
+8. Агенты: сомелье (4 теста) → publish; ЗАКУПКИ (скилл 14 файлов, тест формата) → publish; 14 магазинов.
+9. Бэкап: pg_dump + storage + конфиги (список RISK-05) → приватный репо/офлайн.
