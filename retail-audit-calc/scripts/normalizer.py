@@ -142,10 +142,45 @@ _BEER_CANON_REPLACEMENTS_LOWER = {k.lower(): v for k, v in {
     'Леди на велосипеде 0.5л': 'Леди На Велосипеде',     # бонус
 }.items()}
 
+# ===== FIX-08: маршрутизация канонов с хвостовым маркером фильтрованности =====
+# Проблема: старая логика для сортов вне списка base_name оставляет голое «ф»/«нф»
+# в конце канона («Десятка ф», «Дипломат нф»), а словарь FIX-05 ловит только точное
+# совпадение основы — из-за этого один сорт живёт под двумя канонами.
+# Решение: отделить хвостовой маркер, найти основу в словаре и подставить целевой
+# канон ТОЛЬКО при совпадении фильтрованности. Никакого массового переписывания
+# признаков: все согласованные имена FIX-05 сохраняются дословно.
+_BEER_TRAILING_MARKER_RE = re.compile(
+    r'^(?P<stem>.+?)\s*(?:\(\s*(?P<br>н\s*/?\s*ф|ф)\s*\)|(?P<bare>н\s*/?\s*ф|ф))$',
+    re.I
+)
+
+def _canon_filtration(text):
+    """Определить фильтрованность канонического имени: 'nf', 'f' или None."""
+    t = str(text).lower()
+    if re.search(r'н\s*/?\s*ф|нефильтр', t): return 'nf'
+    if re.search(r'\bф\b|фильтрованное', t): return 'f'
+    return None
+
+def _resolve_beer_canon(res):
+    """Точное совпадение → словарь FIX-05; иначе разбор хвостового маркера (FIX-08)."""
+    key = str(res).strip().lower()
+    if key in _BEER_CANON_REPLACEMENTS_LOWER:
+        return _BEER_CANON_REPLACEMENTS_LOWER[key]
+    m = _BEER_TRAILING_MARKER_RE.match(str(res).strip())
+    if m:
+        target = _BEER_CANON_REPLACEMENTS_LOWER.get(m.group('stem').strip().lower())
+        if target:
+            marker_raw = (m.group('br') or m.group('bare') or '').lower()
+            marker_f = 'nf' if 'н' in marker_raw else 'f'
+            # защита от склейки разных SKU: фильтрованность обязана совпадать
+            if marker_f == _canon_filtration(target):
+                return target
+    return res
+
 def canonicalize_beer(name):
     """Обёртка FIX-05 поверх старой канонизации: исключение Воронежского,
     ранний перехват Октоберфеста (иначе склеится с «Обер» через подстроку),
-    затем старая логика и точечные замены канонических имён."""
+    затем старая логика и точечные замены канонических имён (FIX-05 + FIX-08)."""
     s = norm(name)
     if not s:
         return ''
@@ -156,4 +191,4 @@ def canonicalize_beer(name):
     if 'октоберфест' in s:
         return 'Октоберфест фильтрованное'
     res = _canonicalize_beer_base(name)
-    return _BEER_CANON_REPLACEMENTS_LOWER.get(res.strip().lower(), res)
+    return _resolve_beer_canon(res)
