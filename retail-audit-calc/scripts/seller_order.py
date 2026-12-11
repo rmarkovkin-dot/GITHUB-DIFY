@@ -20,6 +20,18 @@ def compact_ballast_name(name, g_title):
     s = re.sub(r'\s+со вкусом\s+', ' ', s, flags=re.I)
     return re.sub(r'\s+', ' ', s).strip(' ,"-')
 
+def is_whole_fish(name, grp):
+    """FIX-06: целая рыба (не снек). Маркеры копчения г.к./х.к., группа Калач/Сергей, карась."""
+    n = str(name).lower()
+    g = str(grp).lower()
+    if 'рыба калач' in g or 'рыба сергей' in g:
+        return True
+    if re.search(r'г\.?\s?к\.?|х\.?\s?к\.?|горячего копчения|холодного копчения', n):
+        return True
+    if 'карась' in n:
+        return True
+    return False
+
 def process_single_item(sales, cat, store_key, item_query, is_g2):
     all_stores = sales['МАГАЗИН'].dropna().unique()
     target_store = find_store_in_list(store_key, all_stores)
@@ -46,9 +58,9 @@ def process_single_item(sales, cat, store_key, item_query, is_g2):
         if any(x in n_low for x in ['чипсы мясные 75', 'в/у', '0.5', '0.45', 'ж/б', 'ст', 'чупа', 'яйцо', 'шнеллер', 'пэт', 'стаканчик']): unit = 'шт'
         elif any(x in n_low for x in ['пиво', 'эль', 'квас', 'лимонад', 'сидр', 'медовуха']): unit = 'л'
         else: unit = 'кг'
-    if unit in ['л', 'кг']: 
+    if unit in ['л', 'кг']:
         print(f"{name} — {qty_7:.2f} {unit} за 7 дней, {qty_30:.2f} {unit} за 30 дней")
-    else: 
+    else:
         print(f"{name} — {int(round(qty_7))} {unit} за 7 дней, {int(round(qty_30))} {unit} за 30 дней")
 
 def process_beer(sales, cat, store_key, is_g2, sf=SAFETY_FACTOR_DEFAULT):
@@ -84,10 +96,21 @@ def process_beer(sales, cat, store_key, is_g2, sf=SAFETY_FACTOR_DEFAULT):
         for _, r in tara_df.groupby('Наименование')['Количество'].sum().sort_values(ascending=False).reset_index().iterrows():
             rec_tara = int(round(r['Количество'] * sf / 4.0))
             if rec_tara > 0 or r['Количество'] >= 10: print(f"TARA|{r['Наименование']}|{rec_tara}|{int(round(r['Количество']))}")
-    ROT_BLACKLIST = ('ейское', 'кардымовское')
+    # FIX-09: два уровня исключений из рекомендаций ротации.
+    # ROT_BLACKLIST — по подстроке: сорт/бренд целиком во всех написаниях (как в B09).
+    # ROT_BLACKLIST_EXACT — точное совпадение канона: только конкретная вариация,
+    # остальные вариации того же бренда остаются легитимными кандидатами.
+    ROT_BLACKLIST = ('ейское', 'кардымовское', 'как раньше')
+    ROT_BLACKLIST_EXACT = ('баланс белого (н/ф)',)
     net_agg = sales_b.groupby('canon')['Количество'].sum().sort_values(ascending=False).reset_index()
     current_canons = set(agg_st['canon'])
-    rot_candidates = [r['canon'] for _, r in net_agg.iterrows() if r['canon'] not in current_canons and not any(bl in r['canon'].lower() for bl in ROT_BLACKLIST) and r['Количество'] >= 100.0][:5]
+    rot_candidates = [
+        r['canon'] for _, r in net_agg.iterrows()
+        if r['canon'] not in current_canons
+        and not any(bl in r['canon'].lower() for bl in ROT_BLACKLIST)
+        and str(r['canon']).strip().lower() not in ROT_BLACKLIST_EXACT
+        and r['Количество'] >= 100.0
+    ][:5]
     for cn in rot_candidates: print(f"BROT|{cn}")
     for _, r in agg_st[agg_st['qty_month'] < 30.0].sort_values('qty_month').iterrows(): print(f"WP|{r['canon']}|{round(r['qty_month'], 1)}")
 
@@ -119,6 +142,7 @@ def process_snacks(sales, cat, store_key, is_g2, sf=SAFETY_FACTOR_DEFAULT):
     sales['final_unit'] = sales.apply(determine_unit, axis=1)
     def get_snack_category(row):
         g, n = str(row['grp']).strip().lower(), str(row['clean_name']).lower()
+        if is_whole_fish(n, g): return None
         if 'рыба калач' in g or 'рыба сергей' in g: return None
         if 'арахис' in g or 'арахис' in n:
             if any(x in n for x in ['мартин', 'караван орехов', 'джинн', 'караван', '40г', '80г', '90г', '100г', '150г']): return None
@@ -136,12 +160,7 @@ def process_snacks(sales, cat, store_key, is_g2, sf=SAFETY_FACTOR_DEFAULT):
     categories_order = ['Арахис', 'Сыры', 'Рыбные снеки', 'Мясные снеки', 'Гренки и сухарики']
     cat_codes = {'Арахис': 'А', 'Сыры': 'С', 'Рыбные снеки': 'Р', 'Мясные снеки': 'М', 'Гренки и сухарики': 'Г'}
     ballast_total, ballast_dict = 0, {c: [] for c in categories_order}
-    net_stakan = sales[(sales['snack_cat'] == 'Гренки и сухарики') & (sales['clean_name'].str.contains('стакан', case=False, regex=True))]
-    if not net_stakan.empty:
-        net_stakan_agg = net_stakan.groupby('clean_name')['Количество'].sum().sort_values(ascending=False).reset_index()
-        for _, r in net_stakan_agg.head(5).iterrows(): print(f"CT|{r['clean_name']}")
-        cur_stakans = set(st_df[st_df['clean_name'].str.contains('стакан', case=False, regex=True)]['clean_name'])
-        for item in [r['clean_name'] for _, r in net_stakan_agg.iterrows() if r['clean_name'] not in cur_stakans][:3]: print(f"CR|{item}")
+    # FIX-07: блок стаканов (CT/CR) полностью удалён из вывода.
     for g_title in categories_order:
         code = cat_codes[g_title]
         sub = st_df[st_df['snack_cat'] == g_title]
