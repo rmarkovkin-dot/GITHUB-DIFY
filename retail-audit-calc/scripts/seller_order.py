@@ -11,6 +11,30 @@ from scripts.utils import is_g2_store, find_store_in_list, load_store_data, send
 
 SAFETY_FACTOR_DEFAULT = 1.15
 
+# ===== EDGE-06: группы ЦЕЛОЙ рыбы (не снеки) для обеих групп сети =====
+# G1: «Рыба Сергей», «Рыба калач». G2: «Серега рыба».
+# Единственный источник правды: используется и в is_whole_fish, и в get_snack_category.
+_WHOLE_FISH_GROUPS = ('рыба калач', 'рыба сергей', 'серега рыба')
+
+# ===== EDGE-04: признаки РАЗДЕЛКИ (снек), а не целой рыбы =====
+_CUT_RE = re.compile(
+    r'нарезк|ломтик|соломк|кусочки|спинк|балык|хвост|щек|щёк|щёчк|филе|жгут|'
+    r'палочк|шашлыч|стружк|полукольц|пяточк|пятачк|паутинк|брюшк', re.I)
+
+# ===== EDGE-03: маркеры копчения только как отдельное слово =====
+_SMOKE_RE = re.compile(
+    r'(?<![а-яё])г\.?\s?к\.?(?![а-яё])|(?<![а-яё])х\.?\s?к\.?(?![а-яё])|'
+    r'горячего копчения|холодного копчения', re.I)
+
+# ===== EDGE-05: ключевые слова рыбы по границе слова =====
+# «тунец» не ловится внутри «СВИСТУНЕЦ», «сом» — внутри «вкусом » и «Сомовское».
+_FISH_STEMS = ['икра', 'минтай', 'кальмар', 'вобла', 'лещ', 'корюшк', 'горбуш', 'щук',
+               'янтарн', 'анчоус', 'камбал', 'таран', 'судак', 'пелядь', 'семг', 'форел',
+               'сиг', 'чехон', 'паутинка', 'ставрид', 'осетр', 'тунец', 'бычеглаз',
+               'лакедра', 'карась', 'осьминог', 'путассу', 'вомер', 'рыбец', 'синец',
+               'толстолоб', 'жерех']
+_FISH_RE = re.compile(r'\b(?:' + '|'.join(re.escape(k) for k in _FISH_STEMS) + r')|\bсом\b', re.I)
+
 def compact_ballast_name(name, g_title):
     s = str(name).strip()
     if g_title == 'Арахис':
@@ -21,12 +45,18 @@ def compact_ballast_name(name, g_title):
     return re.sub(r'\s+', ' ', s).strip(' ,"-')
 
 def is_whole_fish(name, grp):
-    """FIX-06: целая рыба (не снек). Маркеры копчения г.к./х.к., группа Калач/Сергей, карась."""
+    """FIX-06 + EDGE-03 + EDGE-04 + EDGE-06: целая рыба (не снек).
+    Разделка (нарезка/ломтики/соломка/кусочки/спинка/балык/хвосты/щёки/филе/брюшки) —
+    это снек, он НЕ считается целой рыбой даже в группах целой рыбы.
+    Маркеры копчения г.к./х.к. ловятся только как отдельное слово.
+    Группы целой рыбы берутся из _WHOLE_FISH_GROUPS (G1 и G2)."""
     n = str(name).lower()
     g = str(grp).lower()
-    if 'рыба калач' in g or 'рыба сергей' in g:
+    if _CUT_RE.search(n):
+        return False
+    if any(x in g for x in _WHOLE_FISH_GROUPS):
         return True
-    if re.search(r'г\.?\s?к\.?|х\.?\s?к\.?|горячего копчения|холодного копчения', n):
+    if _SMOKE_RE.search(n):
         return True
     if 'карась' in n:
         return True
@@ -97,9 +127,6 @@ def process_beer(sales, cat, store_key, is_g2, sf=SAFETY_FACTOR_DEFAULT):
             rec_tara = int(round(r['Количество'] * sf / 4.0))
             if rec_tara > 0 or r['Количество'] >= 10: print(f"TARA|{r['Наименование']}|{rec_tara}|{int(round(r['Количество']))}")
     # FIX-09: два уровня исключений из рекомендаций ротации.
-    # ROT_BLACKLIST — по подстроке: сорт/бренд целиком во всех написаниях (как в B09).
-    # ROT_BLACKLIST_EXACT — точное совпадение канона: только конкретная вариация,
-    # остальные вариации того же бренда остаются легитимными кандидатами.
     ROT_BLACKLIST = ('ейское', 'кардымовское', 'как раньше')
     ROT_BLACKLIST_EXACT = ('баланс белого (н/ф)',)
     net_agg = sales_b.groupby('canon')['Количество'].sum().sort_values(ascending=False).reset_index()
@@ -142,8 +169,9 @@ def process_snacks(sales, cat, store_key, is_g2, sf=SAFETY_FACTOR_DEFAULT):
     sales['final_unit'] = sales.apply(determine_unit, axis=1)
     def get_snack_category(row):
         g, n = str(row['grp']).strip().lower(), str(row['clean_name']).lower()
+        is_cut = bool(_CUT_RE.search(n))
         if is_whole_fish(n, g): return None
-        if 'рыба калач' in g or 'рыба сергей' in g: return None
+        if any(x in g for x in _WHOLE_FISH_GROUPS) and not is_cut: return None
         if 'арахис' in g or 'арахис' in n:
             if any(x in n for x in ['мартин', 'караван орехов', 'джинн', 'караван', '40г', '80г', '90г', '100г', '150г']): return None
             if 'арахис' in g or n.startswith('арахис') or 'ядра арахиса' in n: return 'Арахис'
@@ -152,8 +180,7 @@ def process_snacks(sales, cat, store_key, is_g2, sf=SAFETY_FACTOR_DEFAULT):
         if any(x in g for x in ['сухар', 'гренки', 'чипсы']) or any(x in n for x in ['сухари', 'гренки', 'чипсы пшеничные', 'чипсы пшенично-ржаные']):
             if any(x in n for x in ['лейз', 'lay', 'принглс', 'от мартина']): return None
             return 'Гренки и сухарики'
-        fish_keywords = ['икра', 'минтай', 'кальмар', 'вобла', 'лещ', 'корюшк', 'горбуш', 'щук', 'янтарн', 'анчоус', 'камбал', 'таран', 'судак', 'пелядь', 'семг', 'форел', 'сиг', 'чехон', 'паутинка', 'ставрид', 'осетр', 'тунец', 'сом ', 'сом,', 'сом вял', 'бычеглаз', 'лакедра', 'карась', 'осьминог', 'путассу', 'вомер', 'рыбец', 'синец', 'толстолоб', 'жерех']
-        if (is_g2 and any(rg in g for rg in ['рыбн', 'новая закуска', 'закуска новый'])) or (not is_g2 and any(rg in g for rg in ['рыба', 'рыбн', 'новая закуска'])) or any(k in n for k in fish_keywords): return 'Рыбные снеки'
+        if (is_g2 and any(rg in g for rg in ['рыбн', 'новая закуска', 'закуска новый'])) or (not is_g2 and any(rg in g for rg in ['рыба', 'рыбн', 'новая закуска'])) or _FISH_RE.search(n): return 'Рыбные снеки'
         return None
     sales['snack_cat'] = sales.apply(get_snack_category, axis=1)
     st_df = sales[sales['МАГАЗИН'] == target_store].copy()
