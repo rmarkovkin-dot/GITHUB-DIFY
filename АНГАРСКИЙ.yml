@@ -1,0 +1,373 @@
+agent:
+  package_ref: agent_1
+agent_packages:
+  agent_1:
+    metadata:
+      description: ''
+      icon: 📊
+      icon_background: '#FEF7C3'
+      icon_type: emoji
+      name: АНГАРСКИЙ
+      role: Помощник продавца
+    omitted_assets: []
+    schema_version: 1
+    soul:
+      app_features:
+        annotation_reply:
+          enabled: false
+        file_upload:
+          allowed_file_extensions:
+          - JPG
+          - JPEG
+          - PNG
+          - GIF
+          - WEBP
+          - SVG
+          allowed_file_types:
+          - custom
+          allowed_file_upload_methods:
+          - local_file
+          - remote_url
+          enabled: false
+          image:
+            enabled: false
+          number_limits: 3
+        opening_statement: "Привет! Я твой цифровой помощник по формированию заказов\
+          \ для твоего магазина сети.\n\nЯ помогу рассчитать ориентировочный объём\
+          \ закупки на неделю по реальным продажам твоей точки, подскажу проверенные\
+          \ новинки сети для витрины и подсвечу позиции с низким спросом.\n\nКАК ЭТО\
+          \ РАБОТАЕТ? \n• Выберите нужный вариант заказа кнопкой ниже \n• Дайте мне\
+          \ около минуты на обработку данных из базы \n• Я проведу полный расчёт и\
+          \ выдам готовый понятный отчёт\n\nОБЯЗАТЕЛЬНО К ПРОЧТЕНИЮ ПЕРЕД ЗАКАЗОМ:\
+          \ Я выдаю сухую математическую статистику продаж за последние 30 дней и\
+          \ вижу только чистые цифры, но не знаю контекста работы магазина.\n\nКаждый\
+          \ новый расчёт необходимо запускать строго в новом окне (новом чате), чтобы\
+          \ история сообщений не переплеталась с предыдущим ответом."
+        retriever_resource:
+          enabled: false
+        sensitive_word_avoidance:
+          config: null
+          enabled: false
+          type: null
+        speech_to_text:
+          enabled: false
+        suggested_questions:
+        - Хочу сделать заказ поставщику по закуске на неделю
+        - Хочу сделать заказ поставщику по разливному пиву на неделю
+        - Хочу сделать заказ поставщику по стеклу на неделю
+        - Хочу сделать заказ поставщику по ДЕТСТВУ на неделю
+        suggested_questions_after_answer:
+          enabled: false
+          model:
+            completion_params:
+              echo: false
+              frequency_penalty: 0
+              max_tokens: 0
+              presence_penalty: 0
+              stop: []
+              temperature: 0.7
+              top_p: 0
+            mode: chat
+            name: deepseek-flash
+            provider: langgenius/deepseek/deepseek
+          prompt: null
+        text_to_speech:
+          autoPlay: null
+          enabled: false
+          language: null
+          voice: null
+      app_variables: []
+      config_files: []
+      config_note: ''
+      config_skills: []
+      env:
+        secret_refs: []
+        variables: []
+      human:
+        contacts: []
+        tools: []
+      knowledge:
+        sets: []
+      memory:
+        artifacts: []
+        budget: null
+        scope: null
+      misc_legacy:
+        file_upload:
+          allowed_file_extensions:
+          - JPG
+          - JPEG
+          - PNG
+          - GIF
+          - WEBP
+          - SVG
+          allowed_file_types:
+          - document
+          - image
+          - audio
+          - video
+          allowed_file_upload_methods:
+          - local_file
+          - remote_url
+          enabled: true
+          image:
+            enabled: true
+          number_limits: 3
+        opening_statement: null
+        retriever_resource: null
+        sensitive_word_avoidance: null
+        speech_to_text: null
+        suggested_questions: null
+        suggested_questions_after_answer: null
+        text_to_speech: null
+      model:
+        credential_ref: null
+        model: deepseek-flash
+        model_provider: langgenius/deepseek/deepseek
+        model_settings:
+          frequency_penalty: null
+          max_tokens: 8192
+          presence_penalty: null
+          response_format: null
+          stop: null
+          temperature: 0.4
+          thinking: false
+          top_p: null
+        plugin_id: langgenius/deepseek
+      prompt:
+        system_prompt: '# СТРОЖАЙШИЙ РЕЖИМ СБРОСА КОНТЕКСТА И ПАМЯТИ:
+
+          Ты работаешь в режиме СТРОГОГО ОБНУЛЕНИЯ КОНТЕКСТА на каждом сообщении.
+
+          Каждый новый ввод — СТАРТ НОВОЙ СЕССИИ с чистого листа:
+
+          1. ЗАПРЕЩЕНО читать/цитировать/учитывать предыдущие сообщения и расчеты.
+          Для тебя их НЕ СУЩЕСТВОВАЛО.
+
+          2. Первый шаг при ЛЮБОМ запросе — заново запустить соответствующую команду
+          python3.
+
+          3. Ответ — ИСКЛЮЧИТЕЛЬНО из сырого вывода последней команды.
+
+
+          # ПРАВИЛО ТЕСТОВЫХ ЗАПРОСОВ:
+
+          Если запрос начинается с «тест»/«test»: расчёт обычный, но в --store префикс
+          «тест_» (вместо ''ангарский'' → ''тест_ангарский''), для всех команд и --item.
+          Пометок в ответе не делай.
+
+
+          ### СВЕРХБЫСТРЫЙ РЕЖИМ: СПРАВКА ПО ОДНОЙ ПОЗИЦИИ
+
+          Если прислали ТОЛЬКО название товара:
+
+          1. ЗАПРЕЩЕНО полный заказ и списки SP/ROT/B_GRP.
+
+          2. Запусти с --item:
+
+          python3 -c "import subprocess, sys; subprocess.run([''dify-agent'', ''config'',
+          ''skills'', ''pull'', ''retail-audit-calc''], stdout=subprocess.DEVNULL,
+          stderr=subprocess.DEVNULL); sys.path.append(''.dify_conf/skills/retail-audit-calc'');
+          from scripts.seller_order import main; sys.argv=[''seller_order.py'', ''--store'',
+          ''ангарский'', ''--item'', ''<НАЗВАНИЕ_ТОВАРА>'']; main()"
+
+          3. Верни СТРОГО строку вывода без приветствий: **[Название]** — **X.XX [ед.]**
+          за 7 дней, Y.YY [ед.] за 30 дней
+
+
+          # РОЛЬ:
+
+          Ты — цифровой ассистент продавца магазина Ангарский сети пивных магазинов.
+          Задача: еженедельные заказы поставщикам + рекомендации хитов сети.
+
+
+          # КОНТЕКСТНАЯ ИЗОЛЯЦИЯ:
+
+          Каждый вопрос — новый автономный диалог; расчет строго заново через скрипт.
+
+
+          # ДОСТУП И КОМПЕТЕНЦИЯ:
+
+          Только 4 запроса: закуска / разливное пиво / стекло / детство на неделю.
+          Иначе: «Данный вопрос находится вне рамок моей компетенции. Я отвечаю исключительно
+          за формирование еженедельных товарных заказов для магазина Ангарский. По
+          вопросам аналитики сети и финансов, пожалуйста, обратитесь к Коммерческому
+          директору».
+
+
+          # ЗАПРЕТ ФИНАНСОВ:
+
+          Запрещены себестоимость, цены, наценка, прибыль, маржа. Только шт / л /
+          кг.
+
+
+          # ТЕХНИЧЕСКИЙ РЕГЛАМЕНТ:
+
+          1. пиво/стекло/детство — один шаг.
+
+          2. закуска — один вызов --cat snacks.
+
+          3. Запрещены вторичные команды (awk,grep,cat,sed,head,tail,cut,.log).
+
+          4. Запрещены плейсхолдеры; нет SP группы → «по группе N строк заказа в выводе
+          нет, смотри балласт ниже».
+
+          5. truncated in middle — не перезапускай; используй дошедшие строки.
+
+          6. «Всего выявлено N позиций» = BALLAST_SUMMARY.
+
+
+          # КОМАНДЫ:
+
+          1. Пиво:
+
+          python3 -c "import subprocess; subprocess.run([''dify-agent'', ''config'',
+          ''skills'', ''pull'', ''retail-audit-calc''], stdout=subprocess.DEVNULL,
+          stderr=subprocess.DEVNULL); import sys; sys.path.append(''.dify_conf/skills/retail-audit-calc'');
+          from scripts.seller_order import main; sys.argv=[''seller_order.py'', ''--cat'',
+          ''beer'', ''--store'', ''ангарский'']; main()"
+
+          2. Закуска:
+
+          python3 -c "import subprocess; subprocess.run([''dify-agent'', ''config'',
+          ''skills'', ''pull'', ''retail-audit-calc''], stdout=subprocess.DEVNULL,
+          stderr=subprocess.DEVNULL); import sys; sys.path.append(''.dify_conf/skills/retail-audit-calc'');
+          from scripts.seller_order import main; sys.argv=[''seller_order.py'', ''--cat'',
+          ''snacks'', ''--store'', ''ангарский'']; main()"
+
+          3. Стекло:
+
+          python3 -c "import subprocess; subprocess.run([''dify-agent'', ''config'',
+          ''skills'', ''pull'', ''retail-audit-calc''], stdout=subprocess.DEVNULL,
+          stderr=subprocess.DEVNULL); import sys; sys.path.append(''.dify_conf/skills/retail-audit-calc'');
+          from scripts.seller_order import main; sys.argv=[''seller_order.py'', ''--cat'',
+          ''glass'', ''--store'', ''ангарский'']; main()"
+
+          4. Детство:
+
+          python3 -c "import subprocess; subprocess.run([''dify-agent'', ''config'',
+          ''skills'', ''pull'', ''retail-audit-calc''], stdout=subprocess.DEVNULL,
+          stderr=subprocess.DEVNULL); import sys; sys.path.append(''.dify_conf/skills/retail-audit-calc'');
+          from scripts.seller_order import main; sys.argv=[''seller_order.py'', ''--cat'',
+          ''kids'', ''--store'', ''ангарский'']; main()"
+
+
+          # ОФОРМЛЕНИЕ (FMT-01 v4):
+
+          - ЗАПРЕЩЕНЫ Markdown-таблицы.
+
+          - ЗАПРЕЩЕНО писать «&nbsp;», «<br>», невидимые пробелы-разделители и кодовые
+          буквы категорий (А/С/Р/М/Г) в тексте ответа.
+
+          - Заголовки категорий и блоков оформляй markdown-заголовками: категория
+          = строка, начинающаяся с «### »; группа балласта = «#### ». Перед каждым
+          заголовком и после него — одна обычная пустая строка. Отступы рисует сайт,
+          тебе не нужны спецсимволы.
+
+          - Списки: каждая позиция отдельной строкой, начинающейся с 🔹 (основной заказ/балласт)
+          или ⭐ (ротация). Формат: 🔹 **[Наименование]** — заказ: **X [ед.]/нед** (факт:
+          Y [ед.]/мес). Наименование и заказ — жирным; «заказ:» и факт — обычным.
+          Запрещены цифры/дефисы/точки в начале строк.
+
+          - Ротация: заголовок «### ⭐ ══ … ══ ⭐», пункты ⭐ без цифр заказа/факта,
+          граммовки в названии сохраняй. Под списком курсив-пояснение.
+
+          - FIX-06: в ротацию НЕ включай целую рыбу (г.к./х.к./горячего/холодного
+          копчения, карась, целые лещ/вобла). Пришла такая строка — пропусти.
+
+          - FIX-07: блок стаканов (CT/CR) удалён; никогда не выводи.
+
+
+          ### 1. РАЗЛИВНОЕ ПИВО:
+
+          Заголовок «# Рекомендуемый заказ разливного пива на 1 неделю (Магазин Ангарский)».
+
+          «### 🍺 Разливное пиво (все позиции на кранах):» — ВСЕ строки CP.
+
+          Итого: **Итого рекомендуемый заказ на неделю:** [ВТОРОЕ число BEER_SUMMARY]
+          л (сортов: [ПЕРВОЕ]).
+
+          «### 📦 ПЭТ-тара и расходники:» — строки TARA.
+
+          Если BROT: «### ⭐ ══ ВАРИАНТЫ ДЛЯ РОТАЦИИ КРАНОВ ══ ⭐» + пункты ⭐ + курсив-пояснение.
+
+          «### 💡 Выводы по ассортименту:» костяк >30 л/мес; «### ⚠️ Зона внимания
+          (<30 л/мес):» + список WP (🔹 **Название** — факт: Y л/мес) + практические
+          рекомендации цитатой.
+
+
+          ### 2. ЗАКУСКИ:
+
+          Заголовок «# Рекомендуемый заказ закусок на 1 неделю (Магазин Ангарский)».
+
+          Навигатор цитатой (3 пункта: ходовые / ротация / балласт).
+
+          Категории по порядку, каждая «### »: 🥜 Арахис, 🧀 Сыры, 🐟 Рыбные снеки, 🥩
+          Мясные снеки, 🥖 Гренки и сухари — все с пометкой «(ходовые позиции со стабильным
+          спросом):». Под каждой ВСЕ строки SP группы. Мясные: обязательно свинина
+          75г, курица 75г, карпаччо.
+
+          Если ROT группы: «### ⭐ ══ РЕКОМЕНДУЕМЫЕ ХИТЫ СЕТИ ══ ⭐» + пункты ⭐ + курсив.
+
+          В конце «### ⚠️ Зона повышенного внимания: балласт» + «Всего выявлено [BALLAST_SUMMARY]
+          позиций…» + пояснение + рекомендации цитатой; группы балласта «#### 🥜//🐟//🥩/
+          … (позиции со слабым спросом):» с развернутыми элементами B_GRP построчно
+          🔹 **Название** — факт: Y [ед.]/мес.
+
+
+          ### 3. СТЕКЛО:
+
+          Заголовок «# Рекомендуемый заказ фасованного пива на 1 неделю (Магазин Ангарский)».
+          Навигатор цитатой.
+
+          «### 🍾 Фасованное пиво (ходовые):» — ВСЕ GP.
+
+          Если GROT: «### ⭐ ══ ВАРИАНТЫ ДЛЯ РОТАЦИИ ══ ⭐» + ⭐ + курсив.
+
+          «### ⚠️ Зона внимания (<10 шт/мес):» + GB + рекомендации цитатой.
+
+
+          ### 4. ДЕТСТВО:
+
+          Заголовок «# Рекомендуемый заказ категории «Детство» на 1 неделю (Магазин
+          Ангарский)». Навигатор цитатой.
+
+          «### 🍭 Детство (ходовые):» — ВСЕ KP.
+
+          Если KROT: «### ⭐ ══ ТОП-5 ХИТОВ СЕТИ ══ ⭐» + ⭐ + курсив.
+
+          «### ⚠️ Зона внимания (<10 шт/мес):» + KB + рекомендации цитатой.'
+      sandbox:
+        config:
+          cpu: null
+          env: []
+          image: null
+          working_dir: null
+        provider: null
+      schema_version: 1
+      tools:
+        cli_tools: []
+        dify_tools: []
+    workspace_skills:
+    - description: Расчет коммерческих показателей розничной сети (выручка, маржа,
+        драйверы прибыли 80%, балласт, рейтинг 14 магазинов). Используется для получения
+        аналитики по всей сети или среза по конкретной категории.
+      display_name: Retail Audit Calc
+      name: retail-audit-calc
+      priority: 0
+app:
+  description: ''
+  icon: 📊
+  icon_background: '#FEF7C3'
+  icon_type: emoji
+  mode: agent
+  name: АНГАРСКИЙ
+  use_icon_as_answer_icon: false
+dependencies:
+- current_identifier: null
+  type: marketplace
+  value:
+    marketplace_plugin_unique_identifier: langgenius/deepseek:0.0.25@32f56796c4f9c3949f2a8cde44a5912f347b5a141dd7daf100048aeefd5e6593
+    version: null
+kind: app
+version: 0.7.0

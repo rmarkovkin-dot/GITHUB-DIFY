@@ -10,10 +10,68 @@ import numpy as np
 from scripts.normalizer import canonicalize_sku
 from scripts.utils import send_google_log, match_sales_by_query
 
-ALLOWED_GROUPS = [
-    'арахис', 'детств', 'мясо', 'новая закуска',
-    'рыба снеки', 'рыбные снеки', 'семечки', 'кукуруза', 'сухар', 'гренки', 'сыр', 'чипсы'
-]
+# === GROUP_CANON (2026-12-11): канонические снэк-группы G1+G2 ===
+SNACK_CANONS = {'арахис', 'сыр', 'рыба', 'мясо', 'сухари/гренки',
+                'чипсы', 'семечки/кукуруза', 'детство'}
+EXCLUDE_G = ('розлив', 'стекло', 'тара', 'напитк', 'маркирован', 'морава',
+             'воронеж', 'бавария', 'легион', 'феникс', 'регион торг', 'новая позиция')
+DET_M = ['чупа', 'конфет', 'мармелад', 'карамель', 'кукурузные палочки', 'зефир',
+         'бургер стар', 'm&m', 'киндер', 'kinder', 'чокопай', 'орбит', 'orbit',
+         'love is', 'мороженка', 'шокоприз', 'горшочек', 'леденец', 'антистресс',
+         'шнеллер', 'gummy', 'лучистик', 'фрутоняня', 'агуша', 'фруто-няня',
+         'fruto nanny', 'малышам', 'сказочный патруль', 'синий трактор',
+         'щенячий патруль', 'три кота', 'барбоскины', 'герои в масках',
+         'черепашки', 'холодное сердце', 'миньоны', 'монстры', 'бравл старс',
+         'бравл старc', 'маша и медведь', 'спайдермен', 'человек-паук', 'халк',
+         'бэтмен', 'лол конфетти', 'нутелла', 'nutella', 'баунти', 'bounty',
+         'сникерс', 'snickers', 'марс', 'mars', 'твикс', 'twix', 'milky way',
+         'milkyway', 'дирол', 'dirol', 'ментос', 'mentos', 'тик-так', 'tic tac',
+         'фруттелла', 'fruttell', 'жевательн', 'драже', 'сладкая вата',
+         'маршмеллоу', 'яйцо с сюрпризом', 'яйцо антистресс', 'карамель с игрушкой',
+         'леденец-трость', 'леденец петушок', 'вкусно сок', 'сок лучистик']
+CORN_M = ['шарики хрустящие', 'сырball', 'кукурузные шарики', 'жареная кукуруза',
+          'кукуруза жареная', 'семечк', 'подсолнеч', 'тыквенные семечки']
+NUT_M = ['арахис', 'фисташк', 'кешью', 'миндаль', 'фундук', 'грецкий орех']
+MEAT_M = ['чипсы мясные', 'чипсы из свинины', 'чипсы из курицы', 'карпаччо из курицы',
+          'карпаччо из свинины', 'уши к пиву', 'уши свиные', 'кнутики',
+          'колбаски мясные', 'мясные колбаски', 'мясные мини', 'строганина',
+          'свинина', 'говядина', 'конина', 'оленина', 'медвеж', 'кабан', 'утин',
+          'гусин', 'курин', 'куриц', 'индейк', 'грудинк', 'шейка', 'вырезка',
+          'пастрома', 'суджук', 'бастурма', 'сервелат', 'салями', 'пепперони',
+          'краковская', 'охотничьи колбаски', 'кабанчики', 'мясо', 'сало ',
+          'сало-', 'жареное сало', 'корейка', 'рулет', 'грудка', 'шпикачки',
+          'шпик', 'сальце', 'колбаса', 'колбаски', 'сосиски', 'сардельки',
+          'джерки', 'jerky', 'билтонг', 'biltong', 'чоризо', 'fuets', 'фует']
+FISH_M = ['рыб', 'лосос', 'семг', 'форел', 'горбуш', 'нерк', 'кижуч', 'чавыч',
+          'тунец', 'скумбр', 'ставрид', 'сельд', 'вобл', 'таран', 'лещ', 'щук',
+          'судак', 'минта', 'путасс', 'треск', 'камбал', 'хек', 'окун', 'ерш',
+          'чехон', 'амур', 'жерех', 'янтарн', 'полосатик', 'кальмар', 'креветк',
+          'краб', 'миди', 'устриц', 'анчоус', 'мойв', 'тюльк', 'кильк', 'хамс',
+          'икра', 'щупальц', 'соломк', 'нарезк', 'спинк', 'брюшк', 'теша',
+          'боковник', 'балык', 'хребт', 'плавник', 'пятачк', 'стружк', 'царапун',
+          'улитк', 'лягуш', 'зубатк', 'палтус', 'маслян', 'серег', 'океан',
+          'moreman', 'мореман', 'русское море', 'сунгур', 'рыбная слобода',
+          'aqua union', 'флотские', 'адмиральские', 'приморские', 'кубанская',
+          'сладкая рыбка', 'сладорыбка', 'рыбка к пиву', 'coral', 'сом', 'кета']
+CRUMB_M = ['сухар', 'гренки', 'крутон', 'бородин']
+CHIP_M = ['чипсы', 'луковые кольца', 'крекер', 'рисовые']
+CHEESE_M = ['чечил', 'cheese', 'сыр коса', 'сыр нити', 'пряд', 'косичка', 'шнур',
+            'веревочка', 'узелки', 'витой']
+CANON_ALIAS = {
+    'арахис': 'арахис', 'арахис и орехи': 'арахис', 'орехи': 'арахис',
+    'сыр': 'сыр', 'сыры': 'сыр',
+    'рыба': 'рыба', 'рыб': 'рыба', 'рыба снеки': 'рыба', 'рыбные снеки': 'рыба',
+    'рыбные снеки и рыба': 'рыба',
+    'мясо': 'мясо', 'мяс': 'мясо', 'мясные снеки': 'мясо',
+    'сухар': 'сухари/гренки', 'сухари': 'сухари/гренки', 'грен': 'сухари/гренки',
+    'гренки': 'сухари/гренки', 'сухари/гренки': 'сухари/гренки',
+    'гренки и сухарики': 'сухари/гренки',
+    'чипсы': 'чипсы', 'чипс': 'чипсы',
+    'семеч': 'семечки/кукуруза', 'семечки': 'семечки/кукуруза',
+    'кукуруз': 'семечки/кукуруза', 'кукуруза': 'семечки/кукуруза',
+    'семечки и кукуруза': 'семечки/кукуруза',
+    'дет': 'детство', 'детств': 'детство', 'детство': 'детство', 'детское': 'детство',
+}
 STRATEGIC_KIDS = [
     'лучистик', 'crazy sushi', 'шокоприз', 'мороженка', 'горшочек прикольный'
 ]
@@ -21,27 +79,57 @@ STRATEGIC_KIDS = [
 def norm_str(s):
     return re.sub(r'\s+', ' ', str(s).strip().lower().replace('"', '').replace("'", ''))
 
+def _grams(n):
+    return re.sub(r'(\d)\s*(?:г|гр)\.?(?=\s|$|\.)', r'\1г', n)
+
 def determine_unit(name, cat_unit):
     """Строгое разделение штучных упаковок и развесного товара"""
-    n = norm_str(name)
+    n = _grams(norm_str(name))
     u = str(cat_unit).lower().strip()
-    if any(x in n for x in ['75г', '90г', '50г', '95г', '100г', '130г', 'стакан', 'пакет', 'пачка', 'в/у', 'в\\у']):
+    if any(x in n for x in ['15г', '24г', '45г', '50г', '60г', '70г', '75г', '80г',
+                            '85г', '90г', '95г', '100г', '130г', 'стакан', 'пакет',
+                            'пачка', 'в/у', 'в\\у']):
         if 'карпаччо' not in n or '75г' in n:
             return 'шт'
     if u in ['шт', 'шт.', 'упак']:
         return 'шт'
     return 'кг'
 
+def get_broad_category(name, group):
+    """Каноническая снэк-группа G1+G2. Порядок проверок = приоритет имени над
+    группой источника; вкусовые маркеры ('вкус') не переводят позицию в мясо/рыбу."""
+    n = norm_str(name)
+    g = norm_str(group)
+    if 'дет' in g or any(k in n for k in DET_M):
+        return 'детство'
+    if any(k in n for k in CORN_M) or 'семечк' in g or 'кукуруз' in g:
+        return 'семечки/кукуруза'
+    if any(k in n for k in NUT_M) or 'арахис' in g:
+        return 'арахис'
+    if 'мясо' in g or ('вкус' not in n and any(k in n for k in MEAT_M)):
+        return 'мясо'
+    if any(k in g for k in ['сухар', 'гренки']) or any(k in n for k in CRUMB_M):
+        return 'сухари/гренки'
+    if 'рыб' in g or 'рыба' in g or ('вкус' not in n and any(k in n for k in FISH_M)):
+        return 'рыба'
+    if 'чипсы' in g or any(k in n for k in CHIP_M):
+        return 'чипсы'
+    if 'сыр' in g or n.startswith('сыр') or any(k in n for k in CHEESE_M):
+        return 'сыр'
+    if any(x in g for x in EXCLUDE_G):
+        return None
+    return g if g in SNACK_CANONS else None
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--group", type=str, default="", help="Фильтр по группе или SKU")
     parser.add_argument("--days", type=int, default=14, help="Горизонт заказа в днях")
     args = parser.parse_args()
-    
+
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     query = args.group.strip().lower()
     send_google_log("NETWORK_AUDIT", f"Аудит закупщика: {query if query else 'общий'}")
-    
+
     def get_path(fname):
         p1 = os.path.join(base_dir, fname)
         if os.path.exists(p1): return p1
@@ -85,39 +173,23 @@ def main():
     df_sales['raw_unit'] = df_sales['norm_k'].map(cat_map_unit).fillna('')
     df_sales['Canon_SKU'] = df_sales['Наименование'].map(canonicalize_sku)
     df_sales['Ед'] = df_sales.apply(lambda r: determine_unit(r['Canon_SKU'], r['raw_unit']), axis=1)
+    df_sales['Broad_Grp'] = df_sales.apply(
+        lambda r: get_broad_category(r['Canon_SKU'], r['Группа товара']), axis=1)
 
-    def get_broad_category(row):
-        g = norm_str(row['Группа товара'])
-        n = norm_str(row['Canon_SKU'])
-        if any(x in n for x in ['чипсы мясные', 'карпаччо', 'уши к пиву', 'уши свиные', 'кнутики', 'колбаски мясные', 'мясные колбаски', 'строганина']) or 'мясо' in g:
-            return 'мясо'
-        if 'арахис' in g or 'арахис' in n or 'фисташк' in n:
-            return 'арахис'
-        if 'сыр' in g or n.startswith('сыр'):
-            return 'сыр'
-        if 'рыб' in g or 'рыба' in g:
-            return 'рыба снеки'
-        if any(x in g for x in ['сухар', 'гренки']) or any(x in n for x in ['сухари', 'гренки']):
-            return 'сухари/гренки'
-        if 'дет' in g or any(x in n for x in ['чупа', 'конфет', 'мармелад', 'карамель']):
-            return 'детство'
-        return g
-
-    df_sales['Broad_Grp'] = df_sales.apply(get_broad_category, axis=1)
-
-    def is_allowed(row):
-        t = (str(row['Broad_Grp']) + " " + str(row['Группа товара']) + " " + str(row['Canon_SKU'])).lower()
-        return any(ag in t for ag in ALLOWED_GROUPS)
-
-    df = df_sales[df_sales.apply(is_allowed, axis=1)].copy()
+    # Скоуп закупщика: только канонические снэк-группы (пиво/стекло/тара отсекаются)
+    df = df_sales[df_sales['Broad_Grp'].isin(SNACK_CANONS)].copy()
 
     if query:
-        df = df[
-            df['Broad_Grp'].str.contains(query, na=False) |
-            df['Группа товара'].str.lower().str.contains(query, na=False) |
-            df['Canon_SKU'].str.lower().str.contains(query, na=False) |
-            match_sales_by_query(df, args.group)
-        ].copy()
+        canon = CANON_ALIAS.get(query)
+        if canon:
+            df = df[df['Broad_Grp'] == canon].copy()
+        else:
+            df = df[
+                df['Broad_Grp'].str.contains(query, na=False) |
+                df['Группа товара'].str.lower().str.contains(query, na=False) |
+                df['Canon_SKU'].str.lower().str.contains(query, na=False) |
+                match_sales_by_query(df, args.group)
+            ].copy()
 
     if df.empty:
         print("ERR|Нет данных по запрошенной группе")
